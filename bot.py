@@ -1,201 +1,202 @@
+import json
+import logging
 import os
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import (
-    Application, CommandHandler, CallbackQueryHandler,
-    MessageHandler, ContextTypes, filters,
+    Application,
+    CallbackQueryHandler,
+    CommandHandler,
+    ContextTypes,
+    MessageHandler,
+    filters,
 )
 
-ADMIN_ID = int(os.environ["ADMIN_ID"])
-PAY_NUMBER = "0779096359"
-PAY_NAME = "Joseph Simbili"
+logging.basicConfig(level=logging.INFO)
 
-# poster: weka "photo:..." uliyopewa na bot (au iache tupu "")
-# files: weka "video:..." au "document:..." (series ina nyingi)
-CATALOG = {
-    "1": {"title": "BOSS MCHAWI SEASON 2", "price": 500,
-          "info": "Series - Episodes 10", "poster": "", "files": []},
-    "2": {"title": "DUNIA SEASON 2", "price": 500,
-          "info": "Series - Episodes 10", "poster": "", "files": []},
+TOKEN = os.environ["BOT_TOKEN"]
+ADMIN_ID = int(os.environ.get("ADMIN_ID", "0"))
+PAY_NUMBER = os.environ.get("PAY_NUMBER", "0779096359")
+PAY_NAME = os.environ.get("PAY_NAME", "JOSEPH SIMBILI")
+PRICE = 500
+DATA_FILE = "data.json"
+
+MOVIES = {
+    "1": "HOPE 2026 - DJ MJUKUU",
+    "2": "RESIDENT EVIL - BABU DJ",
+    "3": "ROYAL SEAL - DJ MJUKUU",
+    "4": "THEY WILL KILL YOU - BABU DJ",
+    "5": "RANGO - BABU DJ",
+    "6": "TERMINATOR DARK FATE - DJ MJUKUU",
 }
 
-HELP_TEXT = (
-    "ℹ️ Jinsi ya kununua:\n\n"
-    "1. Andika /movies na uchague filamu\n"
-    "2. Bonyeza Nunua Sasa\n"
-    f"3. Lipa kwa Tigo Pesa kwenda {PAY_NUMBER} ({PAY_NAME})\n"
-    "4. Tuma hapa screenshot ya ujumbe wa muamala\n"
-    "5. Ukithibitishwa, unapokea filamu yako hapa hapa ✅"
-)
+
+def load():
+    if os.path.exists(DATA_FILE):
+        with open(DATA_FILE) as f:
+            return json.load(f)
+    return {"files": {}, "orders": {}, "pending": {}, "next": 1}
 
 
-def list_keyboard():
-    rows = [
-        [InlineKeyboardButton(f"🎬 {m['title']} - TSh {m['price']}", callback_data=f"view:{k}")]
-        for k, m in CATALOG.items()
-    ]
-    return InlineKeyboardMarkup(rows)
-
-
-def menu_keyboard():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🎬 Orodha ya Filamu", callback_data="list")],
-        [InlineKeyboardButton("ℹ️ Jinsi ya Kununua", callback_data="help")],
-    ])
+def save(data):
+    with open(DATA_FILE, "w") as f:
+        json.dump(data, f)
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "Karibu BABA JOY MOVIES! 🎬\n"
-        "Filamu na series kwa bei nafuu, TSh 500 tu.\n\n"
-        "Chagua hapa chini:",
-        reply_markup=menu_keyboard(),
+        "Karibu BabaJoy Movies Store! 🎬\nTuma /movies kuona filamu zilizopo."
     )
+
+
+async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(f"ID yako ni: {update.effective_user.id}")
 
 
 async def movies(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("🎬 Chagua filamu:", reply_markup=list_keyboard())
-
-
-async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(HELP_TEXT)
-
-
-async def search(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = " ".join(context.args).lower().strip()
-    if not query:
-        await update.message.reply_text("Andika jina baada ya /search, mfano: /search boss")
-        return
-    rows = [
-        [InlineKeyboardButton(f"🎬 {m['title']} - TSh {m['price']}", callback_data=f"view:{k}")]
-        for k, m in CATALOG.items() if query in m["title"].lower()
+    buttons = [
+        [InlineKeyboardButton(f"{n}. {t} - TSh {PRICE}", callback_data=f"buy:{n}")]
+        for n, t in MOVIES.items()
     ]
-    if not rows:
-        await update.message.reply_text("Hakuna filamu iliyopatikana. Andika /movies kuona zote.")
-        return
-    await update.message.reply_text("🔍 Matokeo:", reply_markup=InlineKeyboardMarkup(rows))
-
-
-async def menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    q = update.callback_query
-    await q.answer()
-    if q.data == "list":
-        await q.message.reply_text("🎬 Chagua filamu:", reply_markup=list_keyboard())
-    else:
-        await q.message.reply_text(HELP_TEXT)
-
-
-async def view(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    q = update.callback_query
-    await q.answer()
-    item_id = q.data.split(":")[1]
-    item = CATALOG[item_id]
-    caption = (
-        f"🎬 {item['title']}\n"
-        f"📺 {item['info']}\n"
-        f"💰 Bei: TSh {item['price']}\n\n"
-        f"⚡ Unapokea moja kwa moja baada ya malipo kuthibitishwa."
+    await update.message.reply_text(
+        "Chagua filamu unayotaka:", reply_markup=InlineKeyboardMarkup(buttons)
     )
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("💳 Nunua Sasa", callback_data=f"buy:{item_id}")],
-        [InlineKeyboardButton("◀️ Rudi", callback_data="list")],
-    ])
-    if item["poster"]:
-        poster_id = item["poster"].split(":", 1)[1]
-        await q.message.reply_photo(poster_id, caption=caption, reply_markup=kb)
-    else:
-        await q.message.reply_text(caption, reply_markup=kb)
 
 
-async def buy(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def on_buy(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
-    item_id = q.data.split(":")[1]
-    item = CATALOG[item_id]
-    context.user_data["item"] = item_id
+    movie_id = q.data.split(":")[1]
+    data = load()
+    data["pending"][str(q.from_user.id)] = movie_id
+    save(data)
     await q.message.reply_text(
-        f"🎬 {item['title']}\n"
-        f"Bei: TSh {item['price']}\n\n"
+        f"Umechagua: {MOVIES[movie_id]}\n"
+        f"Bei: TSh {PRICE}\n\n"
         f"Lipa kwa Tigo Pesa:\n"
         f"Namba: {PAY_NUMBER}\n"
         f"Jina: {PAY_NAME}\n\n"
-        f"Baada ya kulipa, tuma hapa picha (screenshot) ya ujumbe wa muamala."
+        "Baada ya kulipa, tuma hapa screenshot au ujumbe wa muamala (SMS). "
+        "Ukishakubaliwa utatumiwa filamu."
     )
 
 
-async def proof(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    item_id = context.user_data.get("item")
-    if not item_id:
-        await update.message.reply_text("Andika /movies kuchagua filamu kwanza.")
-        return
+async def on_proof(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
-    item = CATALOG[item_id]
-    await update.message.forward(chat_id=ADMIN_ID)
-    buttons = InlineKeyboardMarkup([[
-        InlineKeyboardButton("✅ Thibitisha", callback_data=f"ok:{user.id}:{item_id}"),
-        InlineKeyboardButton("❌ Kataa", callback_data=f"no:{user.id}:{item_id}"),
-    ]])
+    if user.id == ADMIN_ID:
+        return
+    data = load()
+    movie_id = data["pending"].get(str(user.id))
+    if not movie_id:
+        await update.message.reply_text("Tuma /movies kuchagua filamu kwanza.")
+        return
+    order_id = str(data["next"])
+    data["next"] += 1
+    data["orders"][order_id] = {
+        "user": user.id,
+        "movie": movie_id,
+        "status": "pending",
+    }
+    del data["pending"][str(user.id)]
+    save(data)
+
+    await context.bot.copy_message(
+        ADMIN_ID, update.effective_chat.id, update.message.message_id
+    )
+    buttons = InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton("✅ Idhinisha", callback_data=f"ok:{order_id}"),
+                InlineKeyboardButton("❌ Kataa", callback_data=f"no:{order_id}"),
+            ]
+        ]
+    )
     await context.bot.send_message(
         ADMIN_ID,
-        f"Ombi jipya\nFilamu: {item['title']}\nBei: TSh {item['price']}\n"
-        f"Mteja: {user.full_name}\nID: {user.id}",
+        f"Oda #{order_id}\nMteja: {user.full_name} (@{user.username})\n"
+        f"Filamu: {MOVIES[movie_id]}",
         reply_markup=buttons,
     )
     await update.message.reply_text(
-        "Asante! Tunahakiki malipo yako. Utapokea filamu hivi punde. ⏳"
+        "Asante! Tunakagua malipo yako, subiri kidogo. ⏳"
     )
 
 
-async def decide(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def on_decision(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
-    await q.answer()
     if q.from_user.id != ADMIN_ID:
+        await q.answer("Si ruhusa yako.", show_alert=True)
         return
-    action, uid, item_id = q.data.split(":")
-    uid = int(uid)
-    item = CATALOG[item_id]
+    action, order_id = q.data.split(":")
+    data = load()
+    order = data["orders"].get(order_id)
+    if not order or order["status"] != "pending":
+        await q.answer("Oda hii imeshashughulikiwa.", show_alert=True)
+        return
+
     if action == "no":
+        order["status"] = "rejected"
+        save(data)
         await context.bot.send_message(
-            uid, "❌ Malipo hayajathibitishwa. Hakikisha umelipa, kisha utume uthibitisho sahihi."
+            order["user"],
+            "Samahani, malipo yako hayajathibitishwa. Wasiliana nasi au jaribu tena kupitia /movies.",
         )
-        await q.edit_message_text("❌ Umekataa ombi hili.")
+        await q.answer("Imekataliwa")
+        await q.edit_message_text(q.message.text + "\n\n❌ IMEKATALIWA")
         return
-    if not item["files"]:
-        await q.edit_message_text("⚠️ Hakuna faili kwenye filamu hii bado. Iweke kwenye CATALOG.")
+
+    f = data["files"].get(order["movie"])
+    if not f:
+        await q.answer(
+            f"Hujapakia filamu namba {order['movie']} bado. Ipakie kwanza kisha bonyeza tena.",
+            show_alert=True,
+        )
         return
-    await context.bot.send_message(uid, f"✅ Malipo yamethibitishwa! Hii hapa: {item['title']}")
-    for f in item["files"]:
-        kind, fid = f.split(":", 1)
-        if kind == "video":
-            await context.bot.send_video(uid, fid)
-        else:
-            await context.bot.send_document(uid, fid)
-    await context.bot.send_message(uid, "Asante kwa kununua BABA JOY MOVIES 🙏🎬")
-    await q.edit_message_text(f"✅ Imetumwa: {item['title']}")
 
-
-async def getid(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    m = update.message
-    if m.video:
-        await m.reply_text(f"video:{m.video.file_id}")
-    elif m.photo:
-        await m.reply_text(f"photo:{m.photo[-1].file_id}")
+    caption = f"Hii hapa: {MOVIES[order['movie']]}. Asante! 🎬"
+    if f["type"] == "video":
+        await context.bot.send_video(order["user"], f["file_id"], caption=caption)
     else:
-        await m.reply_text(f"document:{m.document.file_id}")
+        await context.bot.send_document(order["user"], f["file_id"], caption=caption)
+    order["status"] = "approved"
+    save(data)
+    await q.answer("Imetumwa")
+    await q.edit_message_text(q.message.text + "\n\n✅ IMEIDHINISHWA NA KUTUMWA")
 
 
-app = Application.builder().token(os.environ["BOT_TOKEN"]).build()
-app.add_handler(CommandHandler("start", start))
-app.add_handler(CommandHandler("movies", movies))
-app.add_handler(CommandHandler("help", help_cmd))
-app.add_handler(CommandHandler("search", search))
-app.add_handler(CallbackQueryHandler(menu_buttons, pattern="^(list|help)$"))
-app.add_handler(CallbackQueryHandler(view, pattern="^view:"))
-app.add_handler(CallbackQueryHandler(buy, pattern="^buy:"))
-app.add_handler(CallbackQueryHandler(decide, pattern="^(ok|no):"))
-app.add_handler(MessageHandler(
-    filters.User(ADMIN_ID) & (filters.VIDEO | filters.PHOTO | filters.Document.ALL), getid
-))
-app.add_handler(MessageHandler(
-    filters.PHOTO | (filters.TEXT & ~filters.COMMAND), proof
-))
-app.run_polling()
+async def on_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        return
+    msg = update.message
+    movie_id = (msg.caption or "").strip()
+    if movie_id not in MOVIES:
+        await msg.reply_text(
+            "Weka namba ya filamu (1-6) kwenye caption ya video, kisha tuma tena."
+        )
+        return
+    if msg.video:
+        entry = {"file_id": msg.video.file_id, "type": "video"}
+    else:
+        entry = {"file_id": msg.document.file_id, "type": "document"}
+    data = load()
+    data["files"][movie_id] = entry
+    save(data)
+    await msg.reply_text(f"✅ Imehifadhiwa: {MOVIES[movie_id]}")
+
+
+def main():
+    app = Application.builder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("myid", myid))
+    app.add_handler(CommandHandler("movies", movies))
+    app.add_handler(CallbackQueryHandler(on_buy, pattern=r"^buy:"))
+    app.add_handler(CallbackQueryHandler(on_decision, pattern=r"^(ok|no):"))
+    app.add_handler(MessageHandler(filters.VIDEO | filters.Document.ALL, on_upload))
+    app.add_handler(
+        MessageHandler((filters.TEXT & ~filters.COMMAND) | filters.PHOTO, on_proof)
+    )
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()
